@@ -436,6 +436,7 @@ async function saveWeekToSheet(week) { // 주차 전체를 시트에 저장하�
 function Rn(t, o) { // 글자 조각(run) 하나를 만드는 함수
   return Object.assign({ t: String(t === undefined || t === null ? '' : t), sz: 8, b: false, c: C.blk }, o || {}); // 기본: 8pt, 보통, 검정
 }
+const LAB_EM = 2.9; // 말머리("근거 :") 칸 폭 — 글자 크기의 배수. 둘째 줄도 이 폭만큼 들여쓴다(화면·PPT 공통)
 function Pa(runs, o) { // 문단(paragraph) 하나를 만드는 함수
   return Object.assign({ runs: Array.isArray(runs) ? runs : [runs], al: 'l', bul: false, sp: 0 }, o || {}); // al: l/c/r, bul: 글머리표, sp: 문단 앞 간격(pt)
 }
@@ -776,7 +777,7 @@ function buildSummarySlide(win, wk) { // 첫 장: 품목 세로 나열, 가격 �
     const pl = outlookPill(s.it.ai_outlook); // 방향 알약 정보
     if (!pl) return [Pa(Rn(s.it.ai_outlook ? aiGist(s.it.ai_outlook) : '(내용 없음)', { sz: sz, c: s.it.ai_outlook ? C.blk : 'A6A6A6' }))]; // 방향 없음
     const sm = aiSummaryOf(wk.week, s.meta.key, s.it.ai_outlook); // 정리 문구(있을 때만)
-    if (sm) return [Pa(Rn(pl.t, { sz: sz + 0.5, b: true, c: pl.c })), Pa(Rn('근거 : ' + sm.basis, { sz: sz })), Pa(Rn('변수 : ' + sm.watch, { sz: sz }))]; // 방향 + 근거 + 변수
+    if (sm) return [Pa(Rn(pl.t, { sz: sz + 0.5, b: true, c: pl.c })), Pa(Rn(sm.basis, { sz: sz }), { lab: '근거 :' }), Pa(Rn(sm.watch, { sz: sz }), { lab: '변수 :' })]; // 방향 + 근거 + 변수
     return [Pa(Rn(pl.t, { sz: sz + 0.5, b: true, c: pl.c })), Pa(Rn(aiGist(s.it.ai_outlook), { sz: sz }))]; // 방향 + 요약
   };
   let csz = 8; // 시작 크기
@@ -848,7 +849,9 @@ function parasHTML(paras) { // 문단 목록 → HTML 문자열
   return (paras || []).map((p, i) => { // 문단마다
     const mx = Math.max.apply(null, p.runs.map(r => r.sz)); // 문단 안 최대 글자 크기
     const st = 'font-size:' + ptpx(mx).toFixed(2) + 'px;text-align:' + ({ l: 'left', c: 'center', r: 'right' }[p.al] || 'left') + ';' + (p.sp && i > 0 ? 'margin-top:' + ptpx(p.sp).toFixed(2) + 'px;' : ''); // 줄 높이 기준 크기·정렬·간격
-    return '<div class="p' + (p.bul ? ' bul' : '') + '" data-pi="' + i + '" style="' + st + '">' + p.runs.map(runHTML).join('') + '</div>'; // 문단 div
+    const hang = p.lab ? (ptpx(mx) * LAB_EM).toFixed(2) + 'px' : ''; // 말머리 폭(둘째 줄 들여쓰기 폭)
+    const lab = p.lab ? '<span style="display:inline-block;text-indent:0;width:' + hang + '">' + runHTML(Object.assign({}, p.runs[0], { t: p.lab })) + '</span>' : ''; // 말머리 칸
+    return '<div class="p' + (p.bul ? ' bul' : '') + '" data-pi="' + i + '" style="' + st + (p.lab ? 'padding-left:' + hang + ';text-indent:-' + hang + ';' : '') + '">' + lab + p.runs.map(runHTML).join('') + '</div>'; // 문단 div
   }).join(''); // 합치기
 }
 function measureH(paras, wIn, ins) { // 문단들이 차지하는 높이(인치)를 실제로 재는 함수 (자동 맞춤용)
@@ -1097,7 +1100,7 @@ function pptRuns(paras) { // 장면 문단 목록 → PptxGenJS 글자 배열 (�
       if (p.bul) o.bullet = { indent: 9.4 }; // 글머리표(0.13in = 9.4pt)
       if (p.sp && pi > 0) o.paraSpaceBefore = p.sp; // 문단 앞 간격
       if (ri === p.runs.length - 1 && !lastPara) o.breakLine = true; // 문단 끝에서 줄바꿈
-      out.push({ text: r.t === '' ? ' ' : r.t, options: o }); // 조각 추가
+      out.push({ text: (p.lab && ri === 0 ? p.lab + '\t' : '') + (r.t === '' ? ' ' : r.t), options: o }); // 조각 추가(말머리 뒤는 탭)
     });
   });
   return out; // 반환
@@ -1296,6 +1299,19 @@ async function injectMaster(zip) { // slideMaster1.xml 에 구분선 1개 + 장�
 }
 
 // ───────────────────────── 9. 전체 파이프라인 ─────────────────────────
+async function patchLabelIndent(zip) { // "근거 :" 같은 말머리 문단에 내어쓰기를 넣는 함수(둘째 줄이 말머리 밑으로 가지 않게)
+  const names = Object.keys(zip.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)); // 슬라이드 목록
+  for (const n of names) { // 쪽마다
+    const xml = await zip.file(n).async('string'); // 원본 XML
+    const out = xml.replace(/<a:p>(?:(?!<\/a:p>)[\s\S])*<\/a:p>/g, p => { // 문단마다
+      if (!/^<a:p>(?:(?!<a:t>)[\s\S])*<a:t>[^<\t]{1,8} :\t/.test(p)) return p; // 말머리 문단만
+      const sz = /<a:rPr[^>]* sz="(\d+)"/.exec(p); // 글자 크기(1/100pt)
+      const w = Math.round((sz ? Number(sz[1]) : 750) / 100 * LAB_EM * 12700); // 말머리 폭(EMU)
+      return p.replace(/<a:pPr([^>]*?)(\/?)>/, (m, at, end) => '<a:pPr' + at.replace(/ (marL|indent)="[^"]*"/g, '') + ' marL="' + w + '" indent="-' + w + '"' + end + '>'); // 내어쓰기 기록
+    });
+    if (out !== xml) zip.file(n, out); // 바뀐 쪽만 저장
+  }
+}
 async function buildPptxBlob(slides) { // 쪽 목록 → .pptx Blob
   let stage = '장면 확정'; // 현재 단계(오류 안내용)
   try { // 어느 단계든 실패하면 단계명과 함께 한글 오류
@@ -1314,6 +1330,7 @@ async function buildPptxBlob(slides) { // 쪽 목록 → .pptx Blob
     await patchCharts(zip, specs); // ① 차트 교체
     await patchEmbeddedWorkbooks(zip); // ② 내장 엑셀 정리
     await injectMaster(zip); // ③ 마스터 삽입
+    await patchLabelIndent(zip); // ④ 말머리 내어쓰기
     stage = '파일 만들기'; // 단계 이동
     return await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', compression: 'DEFLATE' }); // Blob
   } catch (e) { // 실패

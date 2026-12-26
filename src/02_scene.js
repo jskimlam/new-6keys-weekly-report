@@ -9,6 +9,7 @@
 function Rn(t, o) { // 글자 조각(run) 하나를 만드는 함수
   return Object.assign({ t: String(t === undefined || t === null ? '' : t), sz: 8, b: false, c: C.blk }, o || {}); // 기본: 8pt, 보통, 검정
 }
+const LAB_EM = 2.9; // 말머리("근거 :") 칸 폭 — 글자 크기의 배수. 둘째 줄도 이 폭만큼 들여쓴다(화면·PPT 공통)
 function Pa(runs, o) { // 문단(paragraph) 하나를 만드는 함수
   return Object.assign({ runs: Array.isArray(runs) ? runs : [runs], al: 'l', bul: false, sp: 0 }, o || {}); // al: l/c/r, bul: 글머리표, sp: 문단 앞 간격(pt)
 }
@@ -349,7 +350,7 @@ function buildSummarySlide(win, wk) { // 첫 장: 품목 세로 나열, 가격 �
     const pl = outlookPill(s.it.ai_outlook); // 방향 알약 정보
     if (!pl) return [Pa(Rn(s.it.ai_outlook ? aiGist(s.it.ai_outlook) : '(내용 없음)', { sz: sz, c: s.it.ai_outlook ? C.blk : 'A6A6A6' }))]; // 방향 없음
     const sm = aiSummaryOf(wk.week, s.meta.key, s.it.ai_outlook); // 정리 문구(있을 때만)
-    if (sm) return [Pa(Rn(pl.t, { sz: sz + 0.5, b: true, c: pl.c })), Pa(Rn('근거 : ' + sm.basis, { sz: sz })), Pa(Rn('변수 : ' + sm.watch, { sz: sz }))]; // 방향 + 근거 + 변수
+    if (sm) return [Pa(Rn(pl.t, { sz: sz + 0.5, b: true, c: pl.c })), Pa(Rn(sm.basis, { sz: sz }), { lab: '근거 :' }), Pa(Rn(sm.watch, { sz: sz }), { lab: '변수 :' })]; // 방향 + 근거 + 변수
     return [Pa(Rn(pl.t, { sz: sz + 0.5, b: true, c: pl.c })), Pa(Rn(aiGist(s.it.ai_outlook), { sz: sz }))]; // 방향 + 요약
   };
   let csz = 8; // 시작 크기

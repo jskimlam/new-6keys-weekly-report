@@ -16,7 +16,7 @@ async def main():
         await pg.goto('file:///home/claude/new6k/index.html'); await pg.wait_for_timeout(1500)
         S = lambda e: pg.evaluate(e)
         ok('시작 즉시 슬라이드 7장', await S('__app.state.slides.length')==7)
-        aiTxt = "__app.state.slides[0].els.find(e=>e.t==='table').rows.slice(1).map(r=>r[4].paras.map(p=>p.runs.map(x=>x.t).join('')).join('\\n'))"  # 요약쪽 AI 전망 6칸 글
+        aiTxt = "__app.state.slides[0].els.find(e=>e.t==='table').rows.slice(1).map(r=>r[4].paras.map(p=>(p.lab?p.lab+' ':'')+p.runs.map(x=>x.t).join('')).join('\\n'))"  # 요약쪽 AI 전망 6칸 글
         ai = await S(aiTxt)
         ok('요약쪽 AI 전망 6칸: 근거·변수 정리, 끊김 없음', len(ai)==6 and all('근거 : ' in x and '변수 : ' in x and '…' not in x for x in ai))
         await S("(()=>{const i=__app.state.cache[__app.state.week].items.WTI;window.__o=i.ai_outlook;i.ai_outlook='상승 전망. 시험 문장임.';__app.rebuildSlides(true)})()")
@@ -108,6 +108,7 @@ async def main():
         allx = ''.join(z.read(n).decode('utf8') for n in z.namelist() if re.match(r'ppt/slides/slide\d+\.xml', n))
         ok('PPT에 수정 문구 반영', '테스트 코멘터리 수정문' in allx)
         ok('PPT에 수정 가격(95.50) 반영', '95.50' in allx)
+        ok('PPT 근거·변수 12개 문단 내어쓰기', len(re.findall(r'<a:pPr[^>]* marL="(\d+)" indent="-\1"[^>]*>(?:(?!</a:p>).)*?<a:t>(?:근거|변수) :\t', allx, re.S))==12)
         # 개별 파일 / 선택 / 파일명
         names = await pg.evaluate("[__app.state.week]")
         print('콘솔 오류:', errs)

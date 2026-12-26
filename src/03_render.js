@@ -29,7 +29,9 @@ function parasHTML(paras) { // 문단 목록 → HTML 문자열
   return (paras || []).map((p, i) => { // 문단마다
     const mx = Math.max.apply(null, p.runs.map(r => r.sz)); // 문단 안 최대 글자 크기
     const st = 'font-size:' + ptpx(mx).toFixed(2) + 'px;text-align:' + ({ l: 'left', c: 'center', r: 'right' }[p.al] || 'left') + ';' + (p.sp && i > 0 ? 'margin-top:' + ptpx(p.sp).toFixed(2) + 'px;' : ''); // 줄 높이 기준 크기·정렬·간격
-    return '<div class="p' + (p.bul ? ' bul' : '') + '" data-pi="' + i + '" style="' + st + '">' + p.runs.map(runHTML).join('') + '</div>'; // 문단 div
+    const hang = p.lab ? (ptpx(mx) * LAB_EM).toFixed(2) + 'px' : ''; // 말머리 폭(둘째 줄 들여쓰기 폭)
+    const lab = p.lab ? '<span style="display:inline-block;text-indent:0;width:' + hang + '">' + runHTML(Object.assign({}, p.runs[0], { t: p.lab })) + '</span>' : ''; // 말머리 칸
+    return '<div class="p' + (p.bul ? ' bul' : '') + '" data-pi="' + i + '" style="' + st + (p.lab ? 'padding-left:' + hang + ';text-indent:-' + hang + ';' : '') + '">' + lab + p.runs.map(runHTML).join('') + '</div>'; // 문단 div
   }).join(''); // 합치기
 }
 function measureH(paras, wIn, ins) { // 문단들이 차지하는 높이(인치)를 실제로 재는 함수 (자동 맞춤용)

@@ -24,7 +24,7 @@ function pptRuns(paras) { // 장면 문단 목록 → PptxGenJS 글자 배열 (�
       if (p.bul) o.bullet = { indent: 9.4 }; // 글머리표(0.13in = 9.4pt)
       if (p.sp && pi > 0) o.paraSpaceBefore = p.sp; // 문단 앞 간격
       if (ri === p.runs.length - 1 && !lastPara) o.breakLine = true; // 문단 끝에서 줄바꿈
-      out.push({ text: r.t === '' ? ' ' : r.t, options: o }); // 조각 추가
+      out.push({ text: (p.lab && ri === 0 ? p.lab + '\t' : '') + (r.t === '' ? ' ' : r.t), options: o }); // 조각 추가(말머리 뒤는 탭)
     });
   });
   return out; // 반환
@@ -223,6 +223,19 @@ async function injectMaster(zip) { // slideMaster1.xml 에 구분선 1개 + 장�
 }
 
 // ───────────────────────── 9. 전체 파이프라인 ─────────────────────────
+async function patchLabelIndent(zip) { // "근거 :" 같은 말머리 문단에 내어쓰기를 넣는 함수(둘째 줄이 말머리 밑으로 가지 않게)
+  const names = Object.keys(zip.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)); // 슬라이드 목록
+  for (const n of names) { // 쪽마다
+    const xml = await zip.file(n).async('string'); // 원본 XML
+    const out = xml.replace(/<a:p>(?:(?!<\/a:p>)[\s\S])*<\/a:p>/g, p => { // 문단마다
+      if (!/^<a:p>(?:(?!<a:t>)[\s\S])*<a:t>[^<\t]{1,8} :\t/.test(p)) return p; // 말머리 문단만
+      const sz = /<a:rPr[^>]* sz="(\d+)"/.exec(p); // 글자 크기(1/100pt)
+      const w = Math.round((sz ? Number(sz[1]) : 750) / 100 * LAB_EM * 12700); // 말머리 폭(EMU)
+      return p.replace(/<a:pPr([^>]*?)(\/?)>/, (m, at, end) => '<a:pPr' + at.replace(/ (marL|indent)="[^"]*"/g, '') + ' marL="' + w + '" indent="-' + w + '"' + end + '>'); // 내어쓰기 기록
+    });
+    if (out !== xml) zip.file(n, out); // 바뀐 쪽만 저장
+  }
+}
 async function buildPptxBlob(slides) { // 쪽 목록 → .pptx Blob
   let stage = '장면 확정'; // 현재 단계(오류 안내용)
   try { // 어느 단계든 실패하면 단계명과 함께 한글 오류
@@ -241,6 +254,7 @@ async function buildPptxBlob(slides) { // 쪽 목록 → .pptx Blob
     await patchCharts(zip, specs); // ① 차트 교체
     await patchEmbeddedWorkbooks(zip); // ② 내장 엑셀 정리
     await injectMaster(zip); // ③ 마스터 삽입
+    await patchLabelIndent(zip); // ④ 말머리 내어쓰기
     stage = '파일 만들기'; // 단계 이동
     return await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', compression: 'DEFLATE' }); // Blob
   } catch (e) { // 실패
