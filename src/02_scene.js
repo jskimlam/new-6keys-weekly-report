@@ -178,6 +178,15 @@ function aiGist(txt) { // 요약 표용: AI 전망에서 방향 말머리를 빼
   return t; // 반환
 }
 
+function aiSummaryOf(week, key, txt) { // 요약 표용: 주차 자료의 정리 문구(근거·변수)를 찾는 함수
+  const seed = SEED[week]; // 내장 주차 자료
+  const sm = seed && seed.ai_summary && seed.ai_summary[key]; // 품목별 정리 문구
+  if (!sm || !sm.basis || !sm.watch) return null; // 없으면 기존 첫 문장 방식 사용
+  const flat = v => String(v || '').replace(/[\s.,·]/g, ''); // 공백·문장부호를 뺀 비교용 글
+  const src = ((seed.items || {})[key] || {}).ai_outlook; // 정리할 때 쓴 원문
+  return flat(src) === flat(txt) ? sm : null; // 전망 원문이 수정됐으면 옛 정리 문구를 쓰지 않음
+}
+
 // ───────────────────────── 6. 차트·델타 행 ─────────────────────────
 const PLOT = { x: 0.04, y: 0.2, w: 0.92, h: 0.6 }; // 차트 플롯 영역 비율(좌·상·폭·높이)
 function lineScale(vals) { // 선 차트 축 범위
@@ -339,6 +348,8 @@ function buildSummarySlide(win, wk) { // 첫 장: 품목 세로 나열, 가격 �
   const aiParas = (s, sz) => { // AI 전망 칸 문단(방향 한 줄 + 요약 문장)
     const pl = outlookPill(s.it.ai_outlook); // 방향 알약 정보
     if (!pl) return [Pa(Rn(s.it.ai_outlook ? aiGist(s.it.ai_outlook) : '(내용 없음)', { sz: sz, c: s.it.ai_outlook ? C.blk : 'A6A6A6' }))]; // 방향 없음
+    const sm = aiSummaryOf(wk.week, s.meta.key, s.it.ai_outlook); // 정리 문구(있을 때만)
+    if (sm) return [Pa(Rn(pl.t, { sz: sz + 0.5, b: true, c: pl.c })), Pa(Rn('근거 : ' + sm.basis, { sz: sz })), Pa(Rn('변수 : ' + sm.watch, { sz: sz }))]; // 방향 + 근거 + 변수
     return [Pa(Rn(pl.t, { sz: sz + 0.5, b: true, c: pl.c })), Pa(Rn(aiGist(s.it.ai_outlook), { sz: sz }))]; // 방향 + 요약
   };
   let csz = 8; // 시작 크기
@@ -364,7 +375,7 @@ function buildSummarySlide(win, wk) { // 첫 장: 품목 세로 나열, 가격 �
   const tb = Tb(0.2, 1.36, colW, rowH, rows, { border: 'h', step: 1 }); // 요약 표
   els.push(tb); // 추가
   const fn = []; // 주석
-  fn.push('※ 전주 대비 = 금주 − 전주 가격 (▲ 상승 빨강 · ▼ 하락 파랑 · – 보합 검정). 행을 누르면 해당 품목 쪽으로 이동. AI 전망은 첫 문장 요약이며 전문은 각 품목 쪽 ⑦ 참조.'); // 안내
+  fn.push('※ 전주 대비 = 금주 − 전주 가격 (▲ 상승 빨강 · ▼ 하락 파랑 · – 보합 검정). 행을 누르면 해당 품목 쪽으로 이동. AI 전망은 ' + (sts.every(s => aiSummaryOf(wk.week, s.meta.key, s.it.ai_outlook)) ? '근거·변수' : '첫 문장') + ' 요약이며 전문은 각 품목 쪽 ⑦ 참조.'); // 안내
   fn.push('기준 : ' + ITEMS.map(m => m.code + ' ' + m.bench).join(' / ') + '.'); // 기준
   sts.forEach(s => s.notes.forEach(n => fn.push(n))); // 검산 주석
   els.push(Tx(0.2, 7.2, 9.65, 0.26, [Pa(Rn(fn.join(' '), { sz: 7.5, c: C.gray }))], { va: 't' })); // 주석 상자

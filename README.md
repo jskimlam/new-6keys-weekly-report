@@ -35,6 +35,7 @@ python3 tests/export.py && python3 tests/check_pptx.py out/all.pptx
 Settings → Pages → Branch `main` / `/ (root)` 로 켜면 `https://jskimlam.github.io/new-6keys-weekly-report/` 에서 열립니다.
 
 ## 주의
+- 요약 쪽 AI 전망은 주차 JSON 의 `ai_summary`(품목별 `basis` 근거 · `watch` 변수)를 씁니다. 없거나 AI 전망 원문이 수정되면 첫 문장으로 표시합니다.
 - 관리자 비밀번호는 요청에 따라 `src/01_core.js` 에 들어 있습니다. 공개 레포이므로 **접근 제어 수단이 아닙니다.**
 - 마스터 장식 PNG 3개는 회사 원본이 없어 비슷하게 만든 근사본입니다. 원본이 있으면 `tools/deco_*.png` 를 교체 후 `python3 build.py`.
 - 시트 저장 시 `ai_outlook`/`prev_price`/`headline` 이 시트에 실제로 보존되는지는 Apps Script 쪽 구현에 달려 있습니다(저장 후 새로고침으로 확인, 안 되면 JSON 내려받기 사용).

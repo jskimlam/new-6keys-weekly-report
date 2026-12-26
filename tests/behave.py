@@ -16,6 +16,13 @@ async def main():
         await pg.goto('file:///home/claude/new6k/index.html'); await pg.wait_for_timeout(1500)
         S = lambda e: pg.evaluate(e)
         ok('시작 즉시 슬라이드 7장', await S('__app.state.slides.length')==7)
+        aiTxt = "__app.state.slides[0].els.find(e=>e.t==='table').rows.slice(1).map(r=>r[4].paras.map(p=>p.runs.map(x=>x.t).join('')).join('\\n'))"  # 요약쪽 AI 전망 6칸 글
+        ai = await S(aiTxt)
+        ok('요약쪽 AI 전망 6칸: 근거·변수 정리, 끊김 없음', len(ai)==6 and all('근거 : ' in x and '변수 : ' in x and '…' not in x for x in ai))
+        await S("(()=>{const i=__app.state.cache[__app.state.week].items.WTI;window.__o=i.ai_outlook;i.ai_outlook='상승 전망. 시험 문장임.';__app.rebuildSlides(true)})()")
+        ai = await S(aiTxt)
+        ok('AI 전망 원문이 바뀌면 옛 정리 문구 미사용', '시험 문장임' in ai[0] and '근거 : ' not in ai[0], ai[0].replace('\n',' / '))
+        await S("(()=>{__app.state.cache[__app.state.week].items.WTI.ai_outlook=window.__o;__app.rebuildSlides(true)})()")
         ok('관리자 도구 처음에는 숨김', await S("document.getElementById('adminGrp').hidden"))
         # 발표
         await pg.click('#btnPresent'); await pg.wait_for_timeout(500)
